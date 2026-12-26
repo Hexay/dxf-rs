@@ -212,7 +212,9 @@ impl Drawing {
     fn save_file_internal(&self, path: impl AsRef<Path>, as_ascii: bool) -> DxfResult<()> {
         let file = File::create(&path)?;
         let mut writer = BufWriter::new(file);
-        self.save_internal(&mut writer, as_ascii)
+        self.save_internal(&mut writer, as_ascii)?;
+        writer.flush()?;
+        Ok(())
     }
     /// Writes a `Drawing` as DXB to anything that implements the `Write` trait.
     pub fn save_dxb<T>(&self, writer: &mut T) -> DxfResult<()>
@@ -226,7 +228,9 @@ impl Drawing {
     pub fn save_file_dxb(&self, path: impl AsRef<Path>) -> DxfResult<()> {
         let file = File::create(&path)?;
         let mut buf_writer = BufWriter::new(file);
-        self.save_dxb(&mut buf_writer)
+        self.save_dxb(&mut buf_writer)?;
+        buf_writer.flush()?;
+        Ok(())
     }
     /// Returns an iterator for all app ids.
     pub fn app_ids(&self) -> impl Iterator<Item = &AppId> {
@@ -1244,6 +1248,16 @@ mod tests {
     use crate::objects::*;
     use crate::tables::*;
     use crate::*;
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn save_file_returns_error_when_disk_is_full() {
+        // every write to `/dev/full` fails, but the first one only happens on flush
+        let drawing = Drawing::new();
+        assert!(drawing.save_file("/dev/full").is_err());
+        assert!(drawing.save_file_binary("/dev/full").is_err());
+        assert!(drawing.save_file_dxb("/dev/full").is_err());
+    }
 
     #[test]
     fn default_layers_are_present() {
